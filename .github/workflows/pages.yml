@@ -1,0 +1,81 @@
+name: Validate and publish Pages
+
+on:
+  push:
+    branches: [main, 'preview/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || 'pages' }}
+  cancel-in-progress: true
+
+env:
+  ASTRO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Build
+        env:
+          SITE_URL: https://${{ github.repository_owner }}.github.io
+          SITE_BASE: /${{ github.event.repository.name }}
+        run: npm run build
+      - run: npm test
+        env:
+          EXPECTED_BASE: /${{ github.event.repository.name }}/
+      - name: Package initial preview
+        if: startsWith(github.ref, 'refs/heads/preview/') && github.event_name != 'pull_request'
+        run: |
+          mkdir -p pages-output/preview
+          SITE_URL="https://${{ github.repository_owner }}.github.io" SITE_BASE="/${{ github.event.repository.name }}/preview" npm run build
+          cp -a dist/. pages-output/preview/
+          # The approved main version must remain independent of the review candidate.
+          git fetch origin main:refs/remotes/origin/main --depth=1
+          if git cat-file -e origin/main:package.json 2>/dev/null; then
+            git worktree add --detach ../approved origin/main
+            (cd ../approved && npm ci && SITE_URL="https://${{ github.repository_owner }}.github.io" SITE_BASE="/${{ github.event.repository.name }}" npm run build)
+            cp -a ../approved/dist/. pages-output/
+          else
+            printf '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Blog em revisão</title><p>O novo blog está em revisão. <a href="preview/">Abrir preview</a>.</p></html>' > pages-output/index.html
+          fi
+      - name: Package approved version
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p pages-output
+          cp -a dist/. pages-output/
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview/'))
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: pages-output
+
+  deploy:
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/preview/'))
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Review address
+        if: startsWith(github.ref, 'refs/heads/preview/')
+        run: echo "Preview — ${{ steps.deployment.outputs.page_url }}preview/" >> "$GITHUB_STEP_SUMMARY"

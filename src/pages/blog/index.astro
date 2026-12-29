@@ -1,0 +1,44 @@
+---
+import Base from '../../layouts/Base.astro';
+import PostCard from '../../components/PostCard.astro';
+import { getPosts, href } from '../../lib/site';
+const posts = await getPosts();
+const categories = [...new Set(posts.map(post => post.data.category))];
+---
+<Base title="Artigos" description="Artigos sobre frontend, Angular, Git e desenvolvimento de software.">
+  <section class="section shell archive">
+    <a class="back-link" href={href()}>← Início</a>
+    <p class="kicker">O blog</p>
+    <h1>Escritos &amp; aprendizados<span class="accent">.</span></h1>
+    <p class="archive-lead">Um arquivo de ideias, experiências e descobertas sobre desenvolvimento web.</p>
+    <div class="filter-bar"><label class="search"><span aria-hidden="true">⌕</span><input type="search" id="search" placeholder="Buscar artigos…" aria-label="Buscar artigos" /></label><div class="filters" role="group" aria-label="Filtrar por categoria"><button type="button" data-filter="all" aria-pressed="true">Todos</button>{categories.map(category => <button type="button" data-filter={category} aria-pressed="false">{category}</button>)}</div></div>
+    <p id="count" class="result-count" aria-live="polite">{posts.length} artigos</p>
+    <div id="post-grid" class="post-grid">{posts.map(post => <PostCard post={post}/>)}</div>
+    <p id="empty" hidden>Nenhum artigo encontrado. Tente outro termo ou categoria.</p>
+  </section>
+  <script>
+    const search = document.querySelector<HTMLInputElement>('#search');
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>('[data-filter]')];
+    const cards = [...document.querySelectorAll<HTMLElement>('.post-card')];
+    const count = document.querySelector('#count');
+    const empty = document.querySelector<HTMLElement>('#empty');
+    let category = 'all';
+    const normalize = (value: string) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const filter = () => {
+      const term = normalize(search?.value ?? '');
+      let visible = 0;
+      cards.forEach(card => {
+        const show = (category === 'all' || card.dataset.category === category) && normalize(card.dataset.search ?? '').includes(term);
+        card.hidden = !show; if (show) visible++;
+      });
+      if (count) count.textContent = `${visible} ${visible === 1 ? 'artigo' : 'artigos'}`;
+      if (empty) empty.hidden = visible > 0;
+    };
+    search?.addEventListener('input', filter);
+    buttons.forEach(button => button.addEventListener('click', () => {
+      category = button.dataset.filter ?? 'all';
+      buttons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+      filter();
+    }));
+  </script>
+</Base>

@@ -1,0 +1,75 @@
+---
+import '../styles/global.css';
+import { href, siteName, siteDescription } from '../lib/site';
+interface Props { title?: string; description?: string; image?: string; }
+const { title, description = siteDescription, image } = Astro.props;
+const pageTitle = title ? `${title} — ${siteName}` : `${siteName} — Frontend Engineer`;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const isPreview = Astro.site?.hostname.endsWith('github.io');
+---
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f5f3ee" />
+  <meta name="description" content={description} />
+  {isPreview && <meta name="robots" content="noindex, nofollow" />}
+  <link rel="canonical" href={canonical} />
+  <link rel="icon" type="image/svg+xml" href={href('favicon.svg')} />
+  <link rel="alternate" type="application/rss+xml" title="Bruno Romeiro" href={href('rss.xml')} />
+  <meta property="og:title" content={pageTitle} />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content={canonical} />
+  <meta property="og:type" content="website" />
+  {image && <meta property="og:image" content={image} />}
+  <title>{pageTitle}</title>
+  <script is:inline>
+    try {
+      const saved = localStorage.getItem('br-theme');
+      if (saved === 'dark' || (!saved && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
+    } catch {}
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Ir para o conteúdo</a>
+  <header class="header">
+    <div class="shell nav">
+      <a class="wordmark" href={href()} aria-label="Bruno Romeiro, página inicial"><span class="mark">br<span>.</span></span><span>brunoromeiro<span class="brand-dot">.</span></span></a>
+      <nav aria-label="Navegação principal">
+        <a href={href('#artigos')}>Artigos</a><a href={href('#sobre')}>Sobre</a><a href={href('#projetos')}>Projetos</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="github-link" href="https://github.com/brunoromeiro" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Alternar tema" title="Alternar tema" aria-pressed="false"><span class="sun" aria-hidden="true">☼</span><span class="moon" aria-hidden="true">☾</span></button>
+      </div>
+    </div>
+  </header>
+  <main id="main"><slot /></main>
+  <footer class="footer">
+    <div class="shell footer-inner">
+      <div><a class="wordmark" href={href()}><span class="mark">br<span>.</span></span>Bruno Romeiro</a><p>Frontend, código e aprendizado contínuo.</p></div>
+      <div class="footer-links"><a href={href('blog/')}>Artigos</a><a href={href('rss.xml')}>RSS</a><a href="https://github.com/brunoromeiro" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+      <span class="copyright">© {new Date().getFullYear()} Bruno Romeiro</span>
+    </div>
+  </footer>
+  <script>
+    const root = document.documentElement;
+    const toggle = document.querySelector<HTMLButtonElement>('#theme-toggle');
+    const updateTheme = () => toggle?.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+    updateTheme();
+    toggle?.addEventListener('click', () => {
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      try { localStorage.setItem('br-theme', next); } catch {}
+      updateTheme();
+    });
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+        if (entry.isIntersecting) { entry.target.classList.add('revealed'); observer.unobserve(entry.target); }
+      }), { threshold: .12 });
+      document.querySelectorAll('.reveal').forEach(el => { el.classList.add('will-reveal'); observer.observe(el); });
+    }
+  </script>
+</body>
+</html>

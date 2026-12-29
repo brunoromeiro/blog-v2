@@ -1,0 +1,47 @@
+---
+import { render } from 'astro:content';
+import type { CollectionEntry } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { formatDate, getPosts, href, readTime } from '../../lib/site';
+export async function getStaticPaths() {
+  return (await getPosts()).map(post => ({ params: { slug: post.id }, props: { post } }));
+}
+interface Props { post: CollectionEntry<'posts'> }
+const { post } = Astro.props;
+const { Content, headings } = await render(post);
+const related = (await getPosts()).filter(p => p.id !== post.id).slice(0, 2);
+---
+<Base title={post.data.title} description={post.data.description}>
+  <div id="reading-progress" aria-hidden="true"></div>
+  <article class="article shell">
+    <header class="article-header">
+      <a class="back-link" href={href('blog/')}>← Todos os artigos</a>
+      <div class="post-meta"><span class="category">{post.data.category}</span><span>{formatDate(post.data.pubDate)}</span><span>· {readTime(post.body)} min de leitura</span></div>
+      <h1>{post.data.title}<span class="accent">.</span></h1>
+      <p class="article-description">{post.data.description}</p>
+      <div class="article-author"><img src={href('images/bruno.jpg')} alt="" width="44" height="44"/><div><strong>Bruno Romeiro</strong><small>Frontend Engineer</small></div></div>
+    </header>
+    <div class="article-grid">
+      <div class="prose">
+        {post.id === 'angular-com-jest' && <aside class="article-note"><strong>Nota do arquivo</strong><p>Artigo publicado em 2020, com exemplos para Angular 10 e versões da época. A configuração atual pode ser diferente.</p></aside>}
+        <Content />
+      </div>
+      {headings.length > 2 && <aside class="toc"><p>Neste artigo</p><nav aria-label="Sumário">{headings.filter(h => h.depth <= 3).map(h => <a class:list={[h.depth === 3 && 'toc-sub']} href={`#${h.slug}`}>{h.text}</a>)}</nav></aside>}
+    </div>
+    <div class="article-bottom"><div class="chips">{post.data.tags.map(tag => <span>{tag}</span>)}</div><button class="secondary-button" id="copy-link" type="button">Copiar link ↗</button><span id="copy-status" aria-live="polite"></span></div>
+    {related.length > 0 && <section class="related"><h2>Continue lendo<span class="accent">.</span></h2>{related.map(p => <a href={href(`blog/${p.id}/`)}><span>{p.data.title}</span><span>↗</span></a>)}</section>}
+  </article>
+  <script>
+    const progress = document.querySelector<HTMLElement>('#reading-progress');
+    const updateProgress = () => {
+      const total = document.documentElement.scrollHeight - innerHeight;
+      if (progress) progress.style.width = `${Math.min(100, total > 0 ? scrollY / total * 100 : 0)}%`;
+    };
+    addEventListener('scroll', updateProgress, { passive: true }); updateProgress();
+    document.querySelector('#copy-link')?.addEventListener('click', async () => {
+      const status = document.querySelector('#copy-status');
+      try { await navigator.clipboard.writeText(location.href); if (status) status.textContent = 'Link copiado!'; }
+      catch { if (status) status.textContent = 'Copie o endereço pela barra do navegador.'; }
+    });
+  </script>
+</Base>
